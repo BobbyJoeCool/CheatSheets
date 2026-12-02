@@ -110,7 +110,7 @@ The `print-all.html` page uses `fetch()` + `DOMParser` to inject all sheet bodie
 CheatSheets/
 ├── index.html                  # Landing page — card grid organized by section
 ├── Assets/
-│   └── Language-Icons/         # PNG icons displayed on landing page cards
+│   └── Language-Icons/         # WebP icons (192px) displayed on landing page cards
 ├── Sheets/
 │   ├── CSS/                    # All stylesheets
 │   │   ├── cheatsheet.css      # Shared base (839 lines)
