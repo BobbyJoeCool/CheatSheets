@@ -1,0 +1,99 @@
+# Layout tests for the sheets a change can affect (tests/layout/README.md).
+# Picks the sheets with tests/layout/changed-sheets.mjs, runs them in Google Chrome,
+# and ends in one "Layout result" check that can be made required for main.
+name: Layout
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sheets:
+        description: 'SHEETS selection (e.g. "all", "SQL", "Go/60-70")'
+        default: all
+
+concurrency:
+  group: layout-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  select:
+    name: Pick sheets
+    runs-on: ubuntu-latest
+    outputs:
+      sheets: ${{ steps.pick.outputs.sheets }}
+      shards: ${{ steps.pick.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SHEETS: ${{ inputs.sheets }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            sheets="${INPUT_SHEETS:-all}"
+          elif [ "$EVENT" = pull_request ]; then
+            sheets=$(node tests/layout/changed-sheets.mjs "$PR_BASE" HEAD) || sheets=all
+          elif [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            sheets=all
+          else
+            sheets=$(node tests/layout/changed-sheets.mjs "$PUSH_BEFORE" HEAD) || sheets=all  # e.g. force-push: old commit gone
+          fi
+          # A full run takes ~15 min on one machine, so split it across 4 runners.
+          if [ "$sheets" = all ]; then shards='[1,2,3,4]'; else shards='[1]'; fi
+          echo "sheets=$sheets" >> "$GITHUB_OUTPUT"
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Sheets to check"
+            if [ "$sheets" = none ]; then echo "No sheet is affected by this change."
+            elif [ "$sheets" = all ]; then echo "All sheets."
+            else echo "$sheets" | tr ' ' '\n' | sed 's/^/- /'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  layout:
+    name: Layout tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: select
+    if: needs.select.outputs.sheets != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Google Chrome is preinstalled on GitHub's Ubuntu runners; the config uses it.
+      - name: Run layout tests
+        env:
+          SHEETS: ${{ needs.select.outputs.sheets }}
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list,github,html
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 14
+
+  result:
+    name: Layout result
+    needs: [select, layout]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SELECT: ${{ needs.select.result }}
+          LAYOUT: ${{ needs.layout.result }}
+        run: |
+          echo "select: $SELECT, layout: $LAYOUT"
+          [ "$SELECT" = success ] && { [ "$LAYOUT" = success ] || [ "$LAYOUT" = skipped ]; }
