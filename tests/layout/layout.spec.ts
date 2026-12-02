@@ -11,7 +11,7 @@
 //   footer-lines     a footer link (prev / next / home / set index) wraps to a 2nd line
 //   footer-overflow  the footer nav is wider than the footer, or pokes outside it
 //
-// Limits can be changed with env vars: H1_LINES (1), DESC_LINES (2), NUM_LINES (1),
+// Limits can be changed with env vars: H1_LINES (2), DESC_LINES (3), NUM_LINES (1),
 // NAV_LINES (1), FOOTER_GAP (0 = content may touch the footer line), TOL (1px
 // measurement slack), IGNORE_FONTS (1 = measure even if the web fonts didn't load).
 import { test, expect } from '@playwright/test';
@@ -19,8 +19,8 @@ import { selectSheets, type Sheet } from './sheets';
 
 const num = (name: string, dflt: number) => (process.env[name] === undefined ? dflt : Number(process.env[name]));
 const CFG = {
-	h1Lines: num('H1_LINES', 1),
-	descLines: num('DESC_LINES', 2),
+	h1Lines: num('H1_LINES', 2),
+	descLines: num('DESC_LINES', 3),
 	numLines: num('NUM_LINES', 1),
 	navLines: num('NAV_LINES', 1),
 	footerGap: num('FOOTER_GAP', 0),

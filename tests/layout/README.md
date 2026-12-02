@@ -38,7 +38,7 @@ npx playwright show-report                            # HTML report: failures in
 | `clipped` | A box with `overflow: hidden/auto` cuts off its content, such as code lines, table cells or long words |
 | `column-spill` | Content sticks out of its column into the gap or the next column |
 | `header-overflow` | Something in the header pokes outside the header bar |
-| `header-lines` | The title wraps past 1 line, the sheet number past 1, or the description past 2 |
+| `header-lines` | The title wraps past 2 lines, the sheet number past 1, or the description past 3 |
 | `footer-lines` | A footer link (prev, next, home or set index) wraps to a second line |
 | `footer-overflow` | The footer nav is wider than the footer, or pokes outside it |
 
@@ -46,8 +46,8 @@ npx playwright show-report                            # HTML report: failures in
 
 | Var | Default | Notes |
 | --- | --- | --- |
-| `H1_LINES` | 1 | Max lines for the sheet title |
-| `DESC_LINES` | 2 | Max lines for the header description |
+| `H1_LINES` | 2 | Max lines for the sheet title |
+| `DESC_LINES` | 3 | Max lines for the header description |
 | `NUM_LINES` | 1 | Max lines for the "Sheet NN" badge |
 | `NAV_LINES` | 1 | Max lines for each footer link |
 | `FOOTER_GAP` | 0 | px that content must stay clear of the footer line |
