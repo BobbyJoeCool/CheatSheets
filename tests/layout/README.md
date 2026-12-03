@@ -59,14 +59,14 @@ The measurements use the screen stylesheet at zoom 1, which is the print scale. 
 
 ## CI
 
-`.github/workflows/layout.yml` runs these tests on every pull request and on pushes to `main`, for the sheets the change can affect. `changed-sheets.mjs` picks them from the diff:
+`.github/workflows/layout.yml` runs these tests on every pull request and on pushes to `main`, for the numbered sheets added or edited in the change. `changed-sheets.mjs` picks them from the diff:
 
 | Changed | Sheets checked |
 | --- | --- |
 | A numbered sheet (added or edited) | That sheet |
-| Any other file under `Sheets/` (set CSS, `mmd-render.js`, ...) | Every sheet that loads it: a set CSS means that set, `cheatsheet.css` means all |
-| `tests/`, `playwright.config.ts`, `package*.json` | All, split across 4 runners |
-| Nothing a sheet loads (set index pages, docs, ...) | None; the tests are skipped |
+| Anything else (shared or set CSS, scripts, `tests/`, config, docs, deleted sheets) | None; if nothing else changed, the tests are skipped |
+
+Changes to shared files are not checked automatically. After one, run the workflow by hand (below) with `all` or the affected set.
 
 The run summary lists the sheets checked. When a test fails, the Playwright report (with a screenshot of each failing sheet, problems outlined in red) is attached to the run as `playwright-report-N`. Every run ends in one **Layout result** check, so that's the check to mark required for `main`.
 
@@ -76,4 +76,4 @@ To check the same sheets locally before pushing:
 SHEETS="$(node tests/layout/changed-sheets.mjs main)" npx playwright test
 ```
 
-(`none` as the output means there's nothing to check.) A full run on any branch: Actions → Layout → Run workflow, with `sheets` left at `all` or set to any `SHEETS` selection.
+(`none` as the output means there's nothing to check.) A full run on any branch: Actions → Layout → Run workflow, with `sheets` left at `all` or set to any `SHEETS` selection. A full run is split across 4 runners.
