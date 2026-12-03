@@ -20,6 +20,10 @@ export default defineConfig({
 		channel: process.env.PW_CHANNEL === 'chromium' ? undefined : (process.env.PW_CHANNEL || 'chrome'),
 		// Wider than the 767px mobile breakpoint so the print-size desktop layout is used.
 		viewport: { width: 1280, height: 1400 },
+		// Linux Chrome rounds each character's width to a whole pixel (Source Code Pro at 9px:
+		// 5.51px -> 6px), so text runs ~9% wider than on macOS and sheets that fit on a Mac overflow
+		// in CI. Turning hinting off keeps fractional widths, matching macOS. No effect on macOS.
+		launchOptions: { args: ['--font-render-hinting=none'] },
 	},
 	webServer: {
 		command: 'node tests/layout/serve.mjs',
