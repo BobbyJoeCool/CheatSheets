@@ -56,3 +56,24 @@ npx playwright show-report                            # HTML report: failures in
 | `PW_CHANNEL` | `chrome` | `chromium` uses Playwright's own browser build |
 
 The measurements use the screen stylesheet at zoom 1, which is the print scale. The footer is checked with the "⌂ All Sheets" badge showing. Print hides that badge, so a footer that passes here also fits on paper.
+
+## CI
+
+`.github/workflows/layout.yml` runs these tests on every pull request and on pushes to `main`, for the sheets the change can affect. `changed-sheets.mjs` picks them from the diff:
+
+| Changed | Sheets checked |
+| --- | --- |
+| A numbered sheet (added or edited) | That sheet |
+| Any other file under `Sheets/` (set CSS, `mmd-render.js`, ...) | Every sheet that loads it: a set CSS means that set, `cheatsheet.css` means all |
+| `tests/`, `playwright.config.ts`, `package*.json` | All, split across 4 runners |
+| Nothing a sheet loads (set index pages, docs, ...) | None; the tests are skipped |
+
+The run summary lists the sheets checked. When a test fails, the Playwright report (with a screenshot of each failing sheet, problems outlined in red) is attached to the run as `playwright-report-N`. Every run ends in one **Layout result** check, so that's the check to mark required for `main`.
+
+To check the same sheets locally before pushing:
+
+```bash
+SHEETS="$(node tests/layout/changed-sheets.mjs main)" npx playwright test
+```
+
+(`none` as the output means there's nothing to check.) A full run on any branch: Actions → Layout → Run workflow, with `sheets` left at `all` or set to any `SHEETS` selection.
