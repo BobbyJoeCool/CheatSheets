@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 38: Model Memory & Reasoning Items</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s38">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 38</div>
+			<h1>Model Memory & Reasoning Items</h1>
+			<div class="sheet-desc">stateless model · output back as input · reasoning items · previous_response_id · store · conversation state</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">The model remembers nothing between calls. In an agent loop the "memory" is the growing <code>input</code> array. Reasoning models also return <strong>reasoning items</strong> (their hidden thinking); passing them back on the next call keeps the chain of thought intact and improves tool use. Alternatively let OpenAI keep state with <code>previous_response_id</code>. Scrimba: "Understanding Model Memory" and "Reasoning Items In The Loop".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Reasoning items count as input tokens</li>
+							<li class="note-item"><code>store: false</code> → use encrypted reasoning</li>
+							<li class="note-item">Pick: you hold state, or OpenAI does</li>
+							<li class="note-item">Chat Completions has no reasoning items</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Two Ways to Keep State</h2>
+						<pre><code class="language-javascript">// A) you hold state: pass everything back
+const r1 = await client.responses.create({ model: &quot;gpt-5-mini&quot;, input, tools });
+input.push(...r1.output);            // includes { type: &quot;reasoning&quot;, ... }
+input.push(...toolOutputs);
+const r2 = await client.responses.create({ model: &quot;gpt-5-mini&quot;, input, tools });
+
+// B) OpenAI holds state: send only what&#x27;s new
+const s1 = await client.responses.create({ model: &quot;gpt-5-mini&quot;, input, tools });
+const s2 = await client.responses.create({
+  model: &quot;gpt-5-mini&quot;, tools,
+  previous_response_id: s1.id,
+  input: toolOutputs,                // only the new items
+});
+
+// stateless + private: keep reasoning without storage
+await client.responses.create({ model: &quot;gpt-5-mini&quot;, input, tools,
+  store: false, include: [&quot;reasoning.encrypted_content&quot;] });</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>...r1.output</code> — carries reasoning + calls forward</div>
+							<div class="explain-item"><code>previous_response_id</code> — server-side chaining</div>
+							<div class="explain-item"><code>store: false</code> — nothing kept by OpenAI</div>
+							<div class="explain-item"><code>reasoning.encrypted_content</code> — reasoning you can resend</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> pass <code>thinking</code> blocks back unchanged during tool use</li>
+							<li class="note-item"><strong>Gemini:</strong> thought signatures must be returned with function responses</li>
+							<li class="note-item"><strong>OpenRouter:</strong> <code>reasoning</code> details returned on supported models; pass back per docs</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Free open reasoning models (e.g. DeepSeek, Qwen) show reasoning as text; don't resend it in history</li>
+							<li class="note-item">State in your own DB works the same for free and paid models</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Re-sending only text between steps</span> → <span class="idiom-prefer">Send the full output items</span></li>
+							<li class="note-item"><span class="idiom-avoid">Both full history and <code>previous_response_id</code></span> → <span class="idiom-prefer">One state strategy per chat</span></li>
+							<li class="note-item"><span class="idiom-avoid">Assuming the model "remembers" the user</span> → <span class="idiom-prefer">Store and resend what matters</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Filtering out <code>reasoning</code> items — tool use gets worse or errors</li>
+							<li class="note-item">Using <code>previous_response_id</code> after 30+ days — stored responses expire</li>
+							<li class="note-item">Logging reasoning to users — it's internal, may be messy</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Store the final input array per chat to resume or debug runs</li>
+							<li class="note-item">Use <code>store: false</code> + encrypted reasoning for privacy-sensitive apps</li>
+							<li class="note-item">Long runs: summarize old tool results to save tokens (Sheet 44)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>stateless</code> — memory is your input array</li>
+							<li class="note-item"><code>reasoning items</code> — pass them back</li>
+							<li class="note-item"><code>previous_response_id</code> — or let OpenAI hold state</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-37-agent-loop.html" class="nav-link prev">The Agent Loop</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-39-tool-inputs.html" class="nav-link next" title="Tool Parameters & Inputs">Tool Inputs</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

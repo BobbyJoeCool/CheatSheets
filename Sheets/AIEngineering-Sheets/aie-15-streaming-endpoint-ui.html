@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 15: Streaming from Server to UI</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s15">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 15</div>
+			<h1>Streaming from Server to UI</h1>
+			<div class="sheet-desc">res.write() · ReadableStream · fetch + getReader() · TextDecoder · AbortController · SSE</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">To stream to a browser, your server route forwards each text delta as it arrives, and the page reads the response body piece by piece. Plain text chunks are simplest; Server-Sent Events add event names. On the client, <code>response.body.getReader()</code> plus a <code>TextDecoder</code> turns bytes back into text, and an <code>AbortController</code> powers a Stop button.</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Express: <code>res.write()</code> then <code>res.end()</code></li>
+							<li class="note-item">Next.js: return a <code>Response(ReadableStream)</code></li>
+							<li class="note-item">SSE details: HTTP set, SSE sheet</li>
+							<li class="note-item">Abort upstream when the client leaves</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Express Route + Browser</h2>
+						<pre><code class="language-javascript">// server.js (Express)
+app.post(&quot;/api/chat&quot;, async (req, res) =&gt; {
+  res.setHeader(&quot;Content-Type&quot;, &quot;text/plain; charset=utf-8&quot;);
+  const stream = await client.responses.create({
+    model: &quot;gpt-5-mini&quot;, input: req.body.message, stream: true,
+  });
+  req.on(&quot;close&quot;, () =&gt; stream.controller.abort()); // user left
+  for await (const e of stream)
+    if (e.type === &quot;response.output_text.delta&quot;) res.write(e.delta);
+  res.end();
+});
+
+// browser
+const ctrl = new AbortController();
+const r = await fetch(&quot;/api/chat&quot;, { method: &quot;POST&quot;, signal: ctrl.signal,
+  headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+  body: JSON.stringify({ message }) });
+const reader = r.body.getReader(), dec = new TextDecoder();
+for (let c; !(c = await reader.read()).done; )
+  out.textContent += dec.decode(c.value, { stream: true });</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>res.write(e.delta)</code> — forward each piece</div>
+							<div class="explain-item"><code>stream.controller.abort()</code> — stop paying if user leaves</div>
+							<div class="explain-item"><code>getReader()</code> — read the body chunk by chunk</div>
+							<div class="explain-item"><code>TextDecoder</code> — bytes → text, safe across splits</div>
+							<div class="explain-item"><code>ctrl.abort()</code> — wire to a Stop button</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> <code>for await (const e of stream) if (e.type === "content_block_delta") res.write(e.delta.text)</code></li>
+							<li class="note-item"><strong>Gemini:</strong> <code>for await (const c of stream) res.write(c.text)</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> <code>res.write(chunk.choices[0]?.delta?.content ?? "")</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Same route works with any free provider; only the event shape changes</li>
+							<li class="note-item">Render free tier and Cloudflare Workers both support streamed responses</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Buffering the stream on the server, then sending</span> → <span class="idiom-prefer">Forward each delta right away</span></li>
+							<li class="note-item"><span class="idiom-avoid">Hand-rolling SSE parsing for a chat UI</span> → <span class="idiom-prefer">AI SDK <code>useChat</code> (Sheet 49)</span></li>
+							<li class="note-item"><span class="idiom-avoid">No Stop button</span> → <span class="idiom-prefer"><code>AbortController</code> on fetch + abort upstream</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Compression or proxies buffering the response — disable buffering for this route</li>
+							<li class="note-item">Decoding without <code>{ stream: true }</code> — multi-byte characters break</li>
+							<li class="note-item">Not aborting upstream — the model keeps generating (and billing) after the tab closes</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Set <code>X-Accel-Buffering: no</code> behind Nginx</li>
+							<li class="note-item">Send an error marker in-band if the stream fails mid-way</li>
+							<li class="note-item">Keep the route small; push the provider call into a helper</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>res.write()</code> — server forwards deltas</li>
+							<li class="note-item"><code>getReader()</code> + <code>TextDecoder</code> — browser reads</li>
+							<li class="note-item"><code>AbortController</code> — stop both ends</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-14-streaming.html" class="nav-link prev" title="Streaming Responses">Streaming</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-16-structured-outputs.html" class="nav-link next" title="JSON Output & Structured Outputs">Structured Outputs</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

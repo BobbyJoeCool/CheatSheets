@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 52: Cost, Caching & Batch</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s52">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 52</div>
+			<h1>Cost, Caching & Batch</h1>
+			<div class="sheet-desc">prompt caching · cache_control · cached-token pricing · Batch API · ~50% discount · cost per user</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Three levers cut model bills. <strong>Prompt caching</strong> charges much less for a repeated prompt prefix (system prompt, tools, docs): OpenAI caches automatically for long prompts; Claude needs <code>cache_control</code> markers. The <strong>Batch API</strong> runs jobs asynchronously within 24 hours for about half price. And <strong>model choice</strong>: a cheaper model on easy tasks beats any optimization.</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Caching needs an identical prefix</li>
+							<li class="note-item">Put stable content first</li>
+							<li class="note-item">Batch: JSONL file, results later</li>
+							<li class="note-item">Track cost per user per day</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Batch Job (OpenAI)</h2>
+						<pre><code class="language-javascript">// requests.jsonl — one request per line
+// {&quot;custom_id&quot;:&quot;r1&quot;,&quot;method&quot;:&quot;POST&quot;,&quot;url&quot;:&quot;/v1/responses&quot;,
+//  &quot;body&quot;:{&quot;model&quot;:&quot;gpt-5-mini&quot;,&quot;input&quot;:&quot;Tag: &#x27;great fit, runs small&#x27;&quot;}}
+
+import fs from &quot;node:fs&quot;;
+const file = await client.files.create({
+  file: fs.createReadStream(&quot;requests.jsonl&quot;), purpose: &quot;batch&quot; });
+
+const batch = await client.batches.create({
+  input_file_id: file.id,
+  endpoint: &quot;/v1/responses&quot;,
+  completion_window: &quot;24h&quot;,
+});
+
+// later: poll, then download results
+const done = await client.batches.retrieve(batch.id);
+if (done.status === &quot;completed&quot;) {
+  const out = await client.files.content(done.output_file_id);
+  console.log(await out.text());        // JSONL, matched by custom_id
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>custom_id</code> — match results to inputs</div>
+							<div class="explain-item"><code>purpose: "batch"</code> — upload for batching</div>
+							<div class="explain-item"><code>completion_window: "24h"</code> — async, cheaper</div>
+							<div class="explain-item"><code>output_file_id</code> — results file</div>
+							<div class="explain-item">Cached tokens show in <code>usage</code> details</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> <code>cache_control: { type: "ephemeral" }</code> on blocks; Message Batches API (~50% off)</li>
+							<li class="note-item"><strong>Gemini:</strong> implicit caching on newer models + explicit context caching; Batch mode</li>
+							<li class="note-item"><strong>OpenRouter:</strong> passes through provider caching; see cache discount in usage</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Cheapest of all: route easy tasks to free models, paid models only where needed</li>
+							<li class="note-item">Cache whole answers to repeat questions in your own DB/Redis</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Timestamps at the top of the system prompt</span> → <span class="idiom-prefer">Stable prefix, changing data last</span></li>
+							<li class="note-item"><span class="idiom-avoid">Real-time calls for nightly jobs</span> → <span class="idiom-prefer">Batch API</span></li>
+							<li class="note-item"><span class="idiom-avoid">One big model for everything</span> → <span class="idiom-prefer">Route by task difficulty</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Tiny edits to the system prompt per request — cache never hits</li>
+							<li class="note-item">Batch for user-facing requests — results can take hours</li>
+							<li class="note-item">Not setting per-user limits — one heavy user drives the bill</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Check cached tokens in <code>usage</code> to confirm caching works</li>
+							<li class="note-item">Put RAG docs that repeat across calls right after the system prompt</li>
+							<li class="note-item">Set spend alerts at 50% and 90% of your budget</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>prompt caching</code> — cheap repeated prefixes</li>
+							<li class="note-item"><code>Batch API</code> — ~half price, async</li>
+							<li class="note-item"><code>model routing</code> — biggest saving</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-51-mcp-from-your-app.html" class="nav-link prev" title="Using MCP from Your App">MCP from Your App</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-53-reliability.html" class="nav-link next" title="Rate Limits, Retries & Fallbacks">Retries & Fallbacks</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

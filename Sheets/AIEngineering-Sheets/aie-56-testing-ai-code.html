@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 56: Testing AI Code</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s56">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 56</div>
+			<h1>Testing AI Code</h1>
+			<div class="sheet-desc">mock the client · recorded fixtures · test the agent loop · schema tests · Vitest</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Unit tests should never call a real model: they'd be slow, cost money and give different answers each run. <strong>Mock</strong> the client so tests check <em>your</em> logic: prompt building, tool routing, parsing, error handling. Use <strong>recorded fixtures</strong> of real responses for realistic shapes. Quality of the model's answers is a separate job for evals (Sheet 57).</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Inject the client so tests can swap it</li>
+							<li class="note-item">Test error paths: 429, timeout, bad JSON</li>
+							<li class="note-item">Test the loop with scripted tool calls</li>
+							<li class="note-item">Jest &amp; Vitest set covers mocking basics</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Vitest with a Fake Client</h2>
+						<pre><code class="language-javascript">import { describe, it, expect, vi } from &quot;vitest&quot;;
+import { runAgent } from &quot;./agent.js&quot;;      // runAgent(client, input)
+
+const fakeClient = (outputs) =&gt; ({
+  responses: {
+    create: vi.fn().mockImplementation(async () =&gt; outputs.shift()) },
+});
+
+describe(&quot;runAgent&quot;, () =&gt; {
+  it(&quot;runs a tool, then returns the final text&quot;, async () =&gt; {
+    const client = fakeClient([
+      { output: [{ type: &quot;function_call&quot;, name: &quot;get_news&quot;,
+                   call_id: &quot;c1&quot;, arguments: &#x27;{&quot;topic&quot;:&quot;AI&quot;,&quot;limit&quot;:3}&#x27; }] },
+      { output: [{ type: &quot;message&quot; }], output_text: &quot;Here are 3 headlines…&quot; },
+    ]);
+    const text = await runAgent(client, &quot;AI news?&quot;);
+    expect(text).toMatch(/headlines/);
+    expect(client.responses.create).toHaveBeenCalledTimes(2);
+  });
+});</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>runAgent(client, …)</code> — client injected, not imported</div>
+							<div class="explain-item"><code>fakeClient</code> — returns scripted responses in order</div>
+							<div class="explain-item">First output: a tool call; second: the answer</div>
+							<div class="explain-item">Assert on behavior and call count</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> fake <code>messages.create</code> returning <code>tool_use</code> blocks</li>
+							<li class="note-item"><strong>Gemini:</strong> fake <code>models.generateContent</code> returning <code>functionCalls</code></li>
+							<li class="note-item"><strong>OpenRouter / AI SDK:</strong> <code>MockLanguageModelV2</code>-style mocks from <code>ai/test</code> (version-specific)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Mocks cost $0 and run offline in CI</li>
+							<li class="note-item">For a few live smoke tests, point at a free model, not your paid key</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Unit tests hitting the real API</span> → <span class="idiom-prefer">Mocked client</span></li>
+							<li class="note-item"><span class="idiom-avoid">Asserting exact model wording</span> → <span class="idiom-prefer">Assert structure and your logic</span></li>
+							<li class="note-item"><span class="idiom-avoid"><code>new OpenAI()</code> deep inside functions</span> → <span class="idiom-prefer">Pass the client in</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Snapshotting live model output — flaky tests</li>
+							<li class="note-item">Not testing malformed tool arguments</li>
+							<li class="note-item">Leaving a real API key in CI for unit tests</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Save real responses as JSON fixtures when you build a feature</li>
+							<li class="note-item">Test the empty-retrieval and refusal branches</li>
+							<li class="note-item">Run a tiny live smoke test nightly, not on every commit</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>mock the client</code> — fast, free, stable</li>
+							<li class="note-item"><code>fixtures</code> — realistic response shapes</li>
+							<li class="note-item"><code>logic tests ≠ evals</code> — different jobs</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-55-guardrails-privacy.html" class="nav-link prev" title="Guardrails, Moderation & Privacy">Guardrails & Privacy</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-57-evals-observability.html" class="nav-link next">Evals & Observability</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

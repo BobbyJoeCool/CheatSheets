@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 11: Error Handling & Token Costs</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s11">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 11</div>
+			<h1>Error Handling & Token Costs</h1>
+			<div class="sheet-desc">OpenAI.APIError · 401 · 429 · 500 · usage tokens · cost per request · timeouts</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Model calls fail more often than normal API calls: rate limits, overloaded servers, timeouts and bad requests. The SDK throws typed errors you can catch and show as friendly messages. Every successful response carries <code>usage</code>; multiply tokens by the model's price to know what each request costs. Scrimba covers both in "Error Handling" and "Token Costs &amp; Context Windows".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">SDK retries 408/409/429/5xx twice by default</li>
+							<li class="note-item"><code>err.status</code> holds the HTTP code</li>
+							<li class="note-item">Price is per 1M tokens: input and output differ</li>
+							<li class="note-item">Context overflow returns a 400 error</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Catch Errors, Log Cost</h2>
+						<pre><code class="language-javascript">import OpenAI from &quot;openai&quot;;
+const client = new OpenAI({ maxRetries: 3, timeout: 20_000 });
+const PRICE = { in: 0.25, out: 2.0 };       // $ per 1M tokens (check docs)
+
+try {
+  const res = await client.responses.create({ model: &quot;gpt-5-mini&quot;, input });
+  const { input_tokens, output_tokens } = res.usage;
+  const cost = (input_tokens * PRICE.in + output_tokens * PRICE.out) / 1e6;
+  console.log(`$${cost.toFixed(5)}`);       // &quot;$0.00031&quot;
+  return res.output_text;
+} catch (err) {
+  if (err instanceof OpenAI.RateLimitError) return &quot;Busy, try again soon.&quot;;
+  if (err instanceof OpenAI.AuthenticationError) console.error(&quot;Bad key&quot;);
+  if (err instanceof OpenAI.APIError) console.error(err.status, err.message);
+  throw err;
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>maxRetries</code> / <code>timeout</code> — client-wide safety</div>
+							<div class="explain-item"><code>PRICE</code> — copy from the pricing page; it changes</div>
+							<div class="explain-item"><code>usage</code> — exact tokens billed</div>
+							<div class="explain-item"><code>RateLimitError</code> — 429, slow down</div>
+							<div class="explain-item"><code>APIError</code> — base class for all API errors</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row" id="row-3">
+				<div class="col" id="col-3-1">
+					<section id="tbl-codes">
+						<h2 class="section-title">Status Codes</h2>
+						<table>
+							<thead><tr><th>Code</th><th>Meaning / Action</th></tr></thead>
+							<tbody>
+								<tr><td>400</td><td class="desc">Bad request or too many tokens — fix input</td></tr>
+								<tr><td>401</td><td class="desc">Bad or missing key</td></tr>
+								<tr><td>429</td><td class="desc">Rate limit or out of credit — back off</td></tr>
+								<tr><td>500 / 503</td><td class="desc">Provider problem — retry later</td></tr>
+							</tbody>
+						</table>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-boxes" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> <code>Anthropic.APIError</code>, <code>RateLimitError</code>; also 529 overloaded; <code>msg.usage.input_tokens</code></li>
+							<li class="note-item"><strong>Gemini:</strong> errors carry <code>status</code>; tokens in <code>res.usageMetadata</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> OpenAI error classes; cost per call in the dashboard and <code>usage</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Free tiers return 429 when you pass daily or per-minute caps; catch it and tell the user</li>
+							<li class="note-item">Cost on free models is $0, but still log tokens so you know when you'd outgrow them</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Showing raw error text to users</span> → <span class="idiom-prefer">Map errors to friendly messages, log details</span></li>
+							<li class="note-item"><span class="idiom-avoid">Your own retry loop on top of the SDK's</span> → <span class="idiom-prefer">Tune <code>maxRetries</code> instead</span></li>
+							<li class="note-item"><span class="idiom-avoid">Guessing costs</span> → <span class="idiom-prefer">Compute from <code>usage</code> on every call</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+			<div class="row row-footer-trio" id="row-5">
+				<div class="col" id="col-5-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Catching every error the same way — a 401 needs a fix, a 429 needs a wait</li>
+							<li class="note-item">No timeout on the client — a stuck request holds your server connection</li>
+							<li class="note-item">Forgetting output tokens cost more — long replies drive the bill</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Store tokens and cost per user per day; it's your billing and abuse signal</li>
+							<li class="note-item">Set <code>max_output_tokens</code> on every call as a cost ceiling</li>
+							<li class="note-item">Test error paths with a fake key and a tiny <code>timeout</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>OpenAI.APIError</code> — catch, check <code>status</code></li>
+							<li class="note-item"><code>usage × price</code> — cost per request</li>
+							<li class="note-item"><code>maxRetries</code> · <code>timeout</code> — built-in resilience</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-5 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-10-prompting.html" class="nav-link prev" title="Refining Prompts & Few-Shot">Prompts & Few-Shot</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-12-other-providers.html" class="nav-link next" title="Other Providers' First Call">Other Providers</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

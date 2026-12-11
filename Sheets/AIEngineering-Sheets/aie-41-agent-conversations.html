@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 41: Managing Agent Conversations</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s41">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 41</div>
+			<h1>Managing Agent Conversations</h1>
+			<div class="sheet-desc">storing history · continuing conversations · Conversations API · trimming tool noise · tool_use equivalent</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">An agent chat spans many requests and tool steps. Save the conversation so users can come back, but don't resend every tool payload forever: keep the user/assistant text and a short note of what tools returned. OpenAI's <strong>Conversations API</strong> can hold the items for you; otherwise store them in your DB. Scrimba: "Managing Agent Conversations" and "Continuing Agent Conversations".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Conversation id per chat thread</li>
+							<li class="note-item">Big tool results → store, then summarize</li>
+							<li class="note-item">Resume = load items + new user message</li>
+							<li class="note-item">Conversation items don't expire like responses</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Conversations API</h2>
+						<pre><code class="language-javascript">// create once per chat thread; save conv.id with the user&#x27;s chat
+const conv = await client.conversations.create({
+  metadata: { userId: &quot;u_123&quot; },
+});
+
+// each turn: pass the conversation, only new input
+const res = await client.responses.create({
+  model: &quot;gpt-5-mini&quot;,
+  conversation: conv.id,
+  input: [{ role: &quot;user&quot;, content: &quot;Find me a used road bike under $500&quot; }],
+  tools,
+});
+// tool loop as on Sheet 37, still passing conversation: conv.id
+
+// later, list what&#x27;s stored
+const items = await client.conversations.items.list(conv.id);</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>conversations.create()</code> — durable thread</div>
+							<div class="explain-item"><code>conversation: conv.id</code> — items appended automatically</div>
+							<div class="explain-item"><code>input</code> — only what's new this turn</div>
+							<div class="explain-item"><code>items.list()</code> — read back the thread</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row" id="row-3">
+				<div class="col" id="col-3-1">
+					<section id="tbl-own">
+						<h2 class="section-title">Own DB Alternative</h2>
+						<table>
+							<thead><tr><th>Store</th><th>Why</th></tr></thead>
+							<tbody>
+								<tr><td>user + assistant text</td><td class="desc">Shown in the UI, resent each turn</td></tr>
+								<tr><td>tool call summaries</td><td class="desc">"searched bikes: 6 results"</td></tr>
+								<tr><td>full tool payloads</td><td class="desc">Separate table, not resent</td></tr>
+							</tbody>
+						</table>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-boxes" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> no server-side threads; store messages (with <code>tool_use</code>/<code>tool_result</code> blocks) yourself</li>
+							<li class="note-item"><strong>Gemini:</strong> <code>ai.chats.create()</code> keeps history in the client object; persist it yourself</li>
+							<li class="note-item"><strong>OpenRouter:</strong> stateless; store and resend the messages array</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Own-DB history works for every free provider; Supabase free tier is enough</li>
+							<li class="note-item">Trimming tool noise also keeps you under free daily token caps</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Resending 50 KB of old search results</span> → <span class="idiom-prefer">Summary line + stored payload</span></li>
+							<li class="note-item"><span class="idiom-avoid">One endless thread per user</span> → <span class="idiom-prefer">New thread per topic, list of past chats</span></li>
+							<li class="note-item"><span class="idiom-avoid">History only in memory</span> → <span class="idiom-prefer">Persist after every turn</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+			<div class="row row-footer-trio" id="row-5">
+				<div class="col" id="col-5-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Mixing conversations between users — always look up by user + chat id</li>
+							<li class="note-item">Losing the thread on server restart — write to the DB, not a variable</li>
+							<li class="note-item">Letting history grow until the context window overflows</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Show a chat list with titles generated by a cheap model</li>
+							<li class="note-item">Store token totals per thread to spot runaway chats</li>
+							<li class="note-item">Offer "start new chat" when a thread gets long</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>conversations.create()</code> — server-held thread</li>
+							<li class="note-item"><code>own DB</code> — portable across providers</li>
+							<li class="note-item"><code>summarize tool noise</code> — keep context lean</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-5 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-40-tool-failures.html" class="nav-link prev" title="Handling Every Tool Call & Failures">Tool Failures</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-42-system-prompt-design.html" class="nav-link next" title="Designing the System Prompt">System Prompt Design</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>
