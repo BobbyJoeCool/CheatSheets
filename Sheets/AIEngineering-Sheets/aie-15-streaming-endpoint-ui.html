@@ -40,13 +40,13 @@
 				<div class="col" id="col-2-1">
 					<section class="section-code" id="code">
 						<h2 class="section-title">Express Route + Browser</h2>
-						<pre><code class="language-javascript">// server.js (Express)
+						<pre><code class="language-javascript">// server.js (Express): after express.json(), auth and rate limits (Sheet 05)
 app.post(&quot;/api/chat&quot;, async (req, res) =&gt; {
   res.setHeader(&quot;Content-Type&quot;, &quot;text/plain; charset=utf-8&quot;);
   const stream = await client.responses.create({
-    model: &quot;gpt-5-mini&quot;, input: req.body.message, stream: true,
+    model: &quot;gpt-6-luna&quot;, input: req.body.message, stream: true,
   });
-  req.on(&quot;close&quot;, () =&gt; stream.controller.abort()); // user left
+  res.on(&quot;close&quot;, () =&gt; { if (!res.writableFinished) stream.controller.abort(); }); // user left
   for await (const e of stream)
     if (e.type === &quot;response.output_text.delta&quot;) res.write(e.delta);
   res.end();
@@ -57,6 +57,7 @@ const ctrl = new AbortController();
 const r = await fetch(&quot;/api/chat&quot;, { method: &quot;POST&quot;, signal: ctrl.signal,
   headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
   body: JSON.stringify({ message }) });
+if (!r.ok) throw new Error(`HTTP ${r.status}`);
 const reader = r.body.getReader(), dec = new TextDecoder();
 for (let c; !(c = await reader.read()).done; )
   out.textContent += dec.decode(c.value, { stream: true });</code></pre>
@@ -67,7 +68,7 @@ for (let c; !(c = await reader.read()).done; )
 						<h2 class="section-title">Code Explained</h2>
 						<div class="section-body">
 							<div class="explain-item"><code>res.write(e.delta)</code> — forward each piece</div>
-							<div class="explain-item"><code>stream.controller.abort()</code> — stop paying if user leaves</div>
+							<div class="explain-item"><code>stream.controller.abort()</code> — stop generating if the user leaves (tokens so far are billed)</div>
 							<div class="explain-item"><code>getReader()</code> — read the body chunk by chunk</div>
 							<div class="explain-item"><code>TextDecoder</code> — bytes → text, safe across splits</div>
 							<div class="explain-item"><code>ctrl.abort()</code> — wire to a Stop button</div>
@@ -81,7 +82,7 @@ for (let c; !(c = await reader.read()).done; )
 					<section class="section-notes section-providers" id="providers">
 						<h2 class="section-title">Provider Equivalents</h2>
 						<ul class="note-list">
-							<li class="note-item"><strong>Claude:</strong> <code>for await (const e of stream) if (e.type === "content_block_delta") res.write(e.delta.text)</code></li>
+							<li class="note-item"><strong>Claude:</strong> <code>client.messages.stream({ … }).on("text", t =&gt; res.write(t))</code></li>
 							<li class="note-item"><strong>Gemini:</strong> <code>for await (const c of stream) res.write(c.text)</code></li>
 							<li class="note-item"><strong>OpenRouter:</strong> <code>res.write(chunk.choices[0]?.delta?.content ?? "")</code></li>
 						</ul>

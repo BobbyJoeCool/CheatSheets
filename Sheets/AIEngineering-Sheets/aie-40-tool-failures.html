@@ -41,6 +41,7 @@
 							<li class="note-item">Ask the user before irreversible actions</li>
 							<li class="note-item">Don't leak stack traces into tool output</li>
 							<li class="note-item">Rate-limit tools that call paid APIs</li>
+							<li class="note-item">A timeout only stops waiting; the tool may finish anyway. Use idempotency keys for writes and pass an <code>AbortSignal</code> where you can</li>
 						</ul>
 					</section>
 				</div>
@@ -54,19 +55,21 @@
   new Promise((_, rej) =&gt; setTimeout(() =&gt; rej(new Error(&quot;timeout&quot;)), ms))]);
 
 async function runCall(call, ctx) {
-  const fn = handlers[call.name];
+  const fn = Object.hasOwn(handlers, call.name) ? handlers[call.name] : undefined;
   if (!fn) return { error: `Unknown tool: ${call.name}` };
   try {
     return await withTimeout(fn(JSON.parse(call.arguments), ctx), 8000);
   } catch (err) {
-    return { error: `Tool failed: ${err.message}. Try another approach.` };
+    console.error(err);                       // details stay server-side
+    return { error: &quot;Tool failed. Try another approach.&quot; };
   }
 }
 
 const results = await Promise.allSettled(calls.map((c) =&gt; runCall(c, ctx)));
 calls.forEach((call, i) =&gt; input.push({
   type: &quot;function_call_output&quot;, call_id: call.call_id,
-  output: JSON.stringify(results[i].value ?? { error: &quot;failed&quot; }),
+  output: JSON.stringify(results[i].status === &quot;fulfilled&quot;
+    ? results[i].value ?? null : { error: &quot;Tool failed&quot; }),
 }));</code></pre>
 					</section>
 				</div>

@@ -28,7 +28,7 @@
 						<h2 class="section-title">Notes</h2>
 						<ul class="note-list">
 							<li class="note-item"><code>arguments</code> is a JSON <em>string</em></li>
-							<li class="note-item"><code>output</code> you return must be a string</li>
+							<li class="note-item"><code>output</code>: a string (often <code>JSON.stringify</code>) or an array of text/image/file parts</li>
 							<li class="note-item">Append the model's output items too</li>
 							<li class="note-item">Cap iterations to stop runaway loops</li>
 						</ul>
@@ -42,24 +42,28 @@
 						<h2 class="section-title">Agent Loop (Responses API)</h2>
 						<pre><code class="language-javascript">let input = [{ role: &quot;user&quot;, content: &quot;Any big AI news today?&quot; }];
 
-for (let step = 0; step &lt; 5; step++) {
-  const res = await client.responses.create({
-    model: &quot;gpt-5-mini&quot;, input, tools });
-  const calls = res.output.filter((o) =&gt; o.type === &quot;function_call&quot;);
-  if (!calls.length) return res.output_text;          // done
+async function runAgent(input) {
+  for (let step = 0; step &lt; 5; step++) {
+    const res = await client.responses.create({
+      model: &quot;gpt-6-luna&quot;, input, tools });
+    if (res.status !== &quot;completed&quot;) throw new Error(`Response ended with ${res.status}`);
+    const calls = res.output.filter((o) =&gt; o.type === &quot;function_call&quot;);
+    if (!calls.length) return res.output_text;          // done
 
-  input.push(...res.output);                          // keep reasoning + calls
-  for (const call of calls) {
-    const args = JSON.parse(call.arguments);
-    const result = await handlers[call.name](args);
-    input.push({
-      type: &quot;function_call_output&quot;,
-      call_id: call.call_id,
-      output: JSON.stringify(result),
-    });
+    input.push(...res.output);                          // keep reasoning + calls
+    for (const call of calls) {
+      const args = JSON.parse(call.arguments);
+      const result = await handlers[call.name](args);
+      input.push({
+        type: &quot;function_call_output&quot;,
+        call_id: call.call_id,
+        output: JSON.stringify(result),
+      });
+    }
   }
+  throw new Error(&quot;Agent hit max steps&quot;);
 }
-throw new Error(&quot;Agent hit max steps&quot;);</code></pre>
+console.log(await runAgent(input));</code></pre>
 					</section>
 				</div>
 				<div class="col" id="col-2-2">
@@ -123,7 +127,7 @@ throw new Error(&quot;Agent hit max steps&quot;);</code></pre>
 					<section class="section-tips" id="tips">
 						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
 						<ul class="note-list">
-							<li class="note-item">Log each step: tool name, args, result size, tokens</li>
+							<li class="note-item">Log each step: tool name, redacted args, result size, tokens</li>
 							<li class="note-item">Stream status to the UI as each tool runs</li>
 							<li class="note-item">SDKs and the AI SDK (Sheet 47) can run this loop for you</li>
 						</ul>

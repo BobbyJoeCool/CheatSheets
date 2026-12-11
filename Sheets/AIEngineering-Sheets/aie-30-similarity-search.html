@@ -27,7 +27,7 @@
 					<section class="section-notes" id="notes">
 						<h2 class="section-title">Notes</h2>
 						<ul class="note-list">
-							<li class="note-item"><code>&lt;=&gt;</code> cosine · <code>&lt;-&gt;</code> L2 · <code>&lt;#&gt;</code> inner product</li>
+							<li class="note-item"><code>&lt;=&gt;</code> cosine distance · <code>&lt;-&gt;</code> L2 distance · <code>&lt;#&gt;</code> negative inner product</li>
 							<li class="note-item"><code>match_threshold</code> drops weak matches</li>
 							<li class="note-item"><code>match_count</code> = top-k</li>
 							<li class="note-item">Return content + metadata</li>
@@ -43,23 +43,26 @@
 						<pre><code class="language-javascript">/* SQL editor:
 create or replace function match_documents (
   query_embedding vector(1536), match_threshold float, match_count int)
-returns table (id bigint, content text, similarity float)
+returns table (id bigint, content text, metadata jsonb, similarity float)
 language sql stable as $$
-  select id, content, 1 - (embedding &lt;=&gt; query_embedding) as similarity
+  select id, content, metadata, 1 - (embedding &lt;=&gt; query_embedding) as similarity
   from documents
   where 1 - (embedding &lt;=&gt; query_embedding) &gt; match_threshold
   order by embedding &lt;=&gt; query_embedding
   limit match_count;
-$$;  */
+$$;
+revoke execute on function match_documents from public, anon, authenticated;
+grant execute on function match_documents to service_role;  -- server only */
 
 const q = await client.embeddings.create({
   model: &quot;text-embedding-3-small&quot;, input: &quot;When do you open?&quot; });
 
-const { data: matches } = await supabase.rpc(&quot;match_documents&quot;, {
+const { data: matches, error } = await supabase.rpc(&quot;match_documents&quot;, {
   query_embedding: q.data[0].embedding,
   match_threshold: 0.5, match_count: 3,
 });
-// [{ id: 1, content: &quot;Our store opens at 9am.&quot;, similarity: 0.82 }]</code></pre>
+if (error) throw error;
+// [{ id: 1, content: &quot;Our store opens at 9am.&quot;, metadata: {…}, similarity: 0.82 }]</code></pre>
 					</section>
 				</div>
 				<div class="col" id="col-2-2">
@@ -100,7 +103,7 @@ const { data: matches } = await supabase.rpc(&quot;match_documents&quot;, {
 						<h2 class="section-title">Prefer / Avoid</h2>
 						<ul class="note-list">
 							<li class="note-item"><span class="idiom-avoid">Embedding the query with a different model</span> → <span class="idiom-prefer">Same model as the stored docs</span></li>
-							<li class="note-item"><span class="idiom-avoid"><code>order by similarity desc</code></span> → <span class="idiom-prefer"><code>order by embedding &lt;=&gt; query</code> (uses the index)</span></li>
+							<li class="note-item"><span class="idiom-avoid"><code>order by similarity desc</code></span> → <span class="idiom-prefer"><code>order by embedding &lt;=&gt; query</code> (lets the index work with <code>LIMIT</code>)</span></li>
 							<li class="note-item"><span class="idiom-avoid">Fixed threshold for every dataset</span> → <span class="idiom-prefer">Tune it on real queries</span></li>
 						</ul>
 					</section>

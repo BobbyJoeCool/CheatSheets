@@ -15,7 +15,7 @@ Building AI features into your own apps by calling model APIs: first requests, p
 
 Groups 1–11 loosely follow the module order of Scrimba's AI Engineer Path (Intro to AI Engineering → Working with Images and Files → Deployment → Open-source Models → Embeddings and Vector Databases → Agents → Context Engineering → Vercel AI SDK → Model Context Protocol), so each group works as a companion to the matching module. Each group notes its Scrimba module. Groups 12–14 cover what the path touches only lightly: cost, reliability, security, testing, evals and production.
 
-To match the course, code is JavaScript on Node, and the main example uses the OpenAI SDK (Chat Completions where the course starts, Responses API after that), Supabase for vectors, Hugging Face and Ollama for open models, and the Vercel AI SDK with OpenRouter. Claude, Gemini and OpenRouter get a line on every code sheet (Provider Equivalents), and every sheet shows how to do the same thing at $0 (Free Route). This is a fast-moving set: SDK method names, parameter names, model names (examples use `gpt-5-mini`, `claude-sonnet-5-5`, `gemini-flash-latest`), prices and especially free-tier limits were written as of 2026-12 and must be re-checked against each provider's docs before edits.
+To match the course, code is JavaScript on Node, and the main example uses the OpenAI SDK (Chat Completions where the course starts, Responses API after that), Supabase for vectors, Hugging Face and Ollama for open models, and the Vercel AI SDK with OpenRouter. Claude, Gemini and OpenRouter get a line on every code sheet (Provider Equivalents), and every sheet shows how to do the same thing at $0 (Free Route). This is a fast-moving set: SDK method names, parameter names, model names (examples use `gpt-6-luna`, `claude-sonnet-5-5`, `gemini-flash-latest`), prices and especially free-tier limits were written as of 2026-12 and must be re-checked against each provider's docs before edits.
 
 ## Differences in Layout from Basic Structure
 
@@ -55,7 +55,7 @@ Follows Scrimba: Intro to AI Engineering (First AI Request through Responses API
 |---|---|---|---|
 | 06 | `aie-06-first-request.html` | Your First Request — Chat Completions | chat.completions.create() · model · messages · choices[0].message.content · max_completion_tokens · finish_reason |
 | 07 | `aie-07-responses-api.html` | The Responses API | responses.create() · input · instructions · output_text · output items · previous_response_id |
-| 08 | `aie-08-messages-system.html` | The Messages Array & System Message | system · developer · user · assistant · conversation history · stateless API · storing history |
+| 08 | `aie-08-messages-system.html` | The Messages Array & System Message | system · developer · user · assistant · conversation history · stateless API (manual history) · storing history |
 | 09 | `aie-09-temperature-top-p.html` | Temperature, Top P & Sampling | temperature · top_p · seed · low vs high · reasoning models · reasoning.effort |
 | 10 | `aie-10-prompting.html` | Refining Prompts & Few-Shot | clear instructions · delimiters · XML tags · few-shot examples · output format · shorter responses |
 | 11 | `aie-11-errors-costs.html` | Error Handling & Token Costs | OpenAI.APIError · 401 · 429 · 500 · usage tokens · cost per request · timeouts |
@@ -79,8 +79,8 @@ Follows Scrimba: Working with Images and Files.
 
 | # | Filename | Sheet Title | Key Topics |
 |---|---|---|---|
-| 18 | `aie-18-image-generation.html` | Generating Images | images.generate() · gpt-image-1 · size · quality · b64_json · image prompts |
-| 19 | `aie-19-image-editing.html` | Editing & Reference Images | images.edit() · mask · reference images · toFile · multi-image input · cost per image |
+| 18 | `aie-18-image-generation.html` | Generating Images | images.generate() · gpt-image-2.6-sunburst · size · quality · b64_json · image prompts |
+| 19 | `aie-19-image-editing.html` | Editing & Reference Images | images.edit() · mask · reference images · toFile · multi-image input · token costs |
 | 20 | `aie-20-image-analysis.html` | Image Analysis & OCR | input_image · URL vs base64 · detail · OCR · receipts · structured extraction |
 | 21 | `aie-21-files.html` | Files & PDFs | files.create() · purpose · input_file · file_id · base64 PDFs · page limits |
 
@@ -149,8 +149,8 @@ Follows Scrimba: Vercel AI SDK (and the AI SDK + OpenRouter setup from Context E
 | # | Filename | Sheet Title | Key Topics |
 |---|---|---|---|
 | 45 | `aie-45-ai-sdk-basics.html` | AI SDK Basics & OpenRouter | generateText · streamText · @ai-sdk/openai · @openrouter/ai-sdk-provider · swapping providers |
-| 46 | `aie-46-ai-sdk-structured.html` | AI SDK Structured Outputs | generateObject · Output.object · zod schemas · streamObject · enums · schema descriptions |
-| 47 | `aie-47-ai-sdk-tools.html` | AI SDK Tool Calling | tool() · inputSchema · execute · stopWhen: stepCountIs() · steps · tool results |
+| 46 | `aie-46-ai-sdk-structured.html` | AI SDK Structured Outputs | Output.object · generateText · zod schemas · partialOutputStream · Output.choice · schema descriptions |
+| 47 | `aie-47-ai-sdk-tools.html` | AI SDK Tool Calling | tool() · inputSchema · execute · stopWhen: isStepCount() · steps · tool results |
 | 48 | `aie-48-agentic-retrieval.html` | Agentic Retrieval & Web Search Agents | retrieval as a tool · routing knowledge base vs web · web search + retrieval agent · support agent |
 | 49 | `aie-49-ai-sdk-ui.html` | AI SDK UI — useChat | useChat · toUIMessageStreamResponse() · message parts · tool UI states · stop / regenerate |
 

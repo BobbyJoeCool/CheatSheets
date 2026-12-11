@@ -20,7 +20,7 @@
 				<div class="col" id="col-1-1">
 					<section class="section-desc" id="desc">
 						<h2 class="section-title">Description</h2>
-						<div class="description">Providers limit requests and tokens per minute, and every provider has outages. Make calls resilient in layers: the SDK's built-in <strong>retries with backoff</strong>, a <strong>timeout</strong> so nothing hangs, then a <strong>fallback</strong> to another model or provider when retries run out. OpenRouter can do provider fallback inside one request with its <code>models</code> list.</div>
+						<div class="description">Providers limit requests and tokens per minute, and every provider has outages. Make calls resilient in layers: the SDK's built-in <strong>retries with backoff</strong>, a <strong>timeout</strong> so nothing hangs, then a <strong>fallback</strong> to another model or provider when retries run out. OpenRouter can do model fallback inside one request with its <code>models</code> list (<code>provider</code> picks who serves it).</div>
 					</section>
 				</div>
 				<div class="col" id="col-1-2">
@@ -41,6 +41,7 @@
 					<section class="section-code" id="code">
 						<h2 class="section-title">Retry, Then Fall Back</h2>
 						<pre><code class="language-javascript">const primary = new OpenAI({ maxRetries: 2, timeout: 20_000 });
+if (!process.env.OPENROUTER_API_KEY) throw new Error(&quot;Set OPENROUTER_API_KEY&quot;);
 const backup = new OpenAI({
   baseURL: &quot;https://openrouter.ai/api/v1&quot;,
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -49,13 +50,13 @@ const backup = new OpenAI({
 async function ask(messages) {
   try {
     const r = await primary.chat.completions.create({
-      model: &quot;gpt-5-mini&quot;, messages });
+      model: &quot;gpt-6-luna&quot;, messages });
     return r.choices[0].message.content;
   } catch (err) {
     if (err.status &amp;&amp; err.status &lt; 500 &amp;&amp; err.status !== 429) throw err;
     const r = await backup.chat.completions.create({
       model: &quot;anthropic/claude-haiku-5.5&quot;,
-      models: [&quot;anthropic/claude-haiku-5.5&quot;, &quot;google/gemini-flash-latest&quot;],
+      models: [&quot;anthropic/claude-haiku-5.5&quot;, &quot;~google/gemini-flash-latest&quot;],
       messages,
     });
     return r.choices[0].message.content;
@@ -68,7 +69,7 @@ async function ask(messages) {
 						<h2 class="section-title">Code Explained</h2>
 						<div class="section-body">
 							<div class="explain-item"><code>maxRetries</code> — SDK backoff on 429/5xx</div>
-							<div class="explain-item"><code>timeout</code> — fail fast</div>
+							<div class="explain-item"><code>timeout</code> — per attempt; retries + fallback add up (use an AbortSignal for a hard deadline)</div>
 							<div class="explain-item">Client errors (except 429) are rethrown</div>
 							<div class="explain-item"><code>models: [...]</code> — OpenRouter tries in order</div>
 						</div>

@@ -41,7 +41,7 @@
 					<section class="section-code" id="code">
 						<h2 class="section-title">Vitest with a Fake Client</h2>
 						<pre><code class="language-javascript">import { describe, it, expect, vi } from &quot;vitest&quot;;
-import { runAgent } from &quot;./agent.js&quot;;      // runAgent(client, input)
+import { runAgent } from &quot;./agent.js&quot;;      // runAgent(client, input, handlers)
 
 const fakeClient = (outputs) =&gt; ({
   responses: {
@@ -50,14 +50,17 @@ const fakeClient = (outputs) =&gt; ({
 
 describe(&quot;runAgent&quot;, () =&gt; {
   it(&quot;runs a tool, then returns the final text&quot;, async () =&gt; {
+    const getNews = vi.fn(async () =&gt; [&quot;h1&quot;, &quot;h2&quot;, &quot;h3&quot;]);
     const client = fakeClient([
-      { output: [{ type: &quot;function_call&quot;, name: &quot;get_news&quot;,
+      { status: &quot;completed&quot;, output: [{ type: &quot;function_call&quot;, name: &quot;get_news&quot;,
                    call_id: &quot;c1&quot;, arguments: &#x27;{&quot;topic&quot;:&quot;AI&quot;,&quot;limit&quot;:3}&#x27; }] },
-      { output: [{ type: &quot;message&quot; }], output_text: &quot;Here are 3 headlines…&quot; },
+      { status: &quot;completed&quot;, output: [{ type: &quot;message&quot; }], output_text: &quot;Here are 3 headlines…&quot; },
     ]);
-    const text = await runAgent(client, &quot;AI news?&quot;);
+    const text = await runAgent(client, &quot;AI news?&quot;, { get_news: getNews });
     expect(text).toMatch(/headlines/);
-    expect(client.responses.create).toHaveBeenCalledTimes(2);
+    expect(getNews).toHaveBeenCalledWith({ topic: &quot;AI&quot;, limit: 3 });
+    expect(client.responses.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      input: expect.arrayContaining([expect.objectContaining({ call_id: &quot;c1&quot;, type: &quot;function_call_output&quot; })]) }));
   });
 });</code></pre>
 					</section>
@@ -69,7 +72,7 @@ describe(&quot;runAgent&quot;, () =&gt; {
 							<div class="explain-item"><code>runAgent(client, …)</code> — client injected, not imported</div>
 							<div class="explain-item"><code>fakeClient</code> — returns scripted responses in order</div>
 							<div class="explain-item">First output: a tool call; second: the answer</div>
-							<div class="explain-item">Assert on behavior and call count</div>
+							<div class="explain-item">Assert the tool got its args and its result went back</div>
 						</div>
 					</section>
 				</div>
@@ -82,7 +85,7 @@ describe(&quot;runAgent&quot;, () =&gt; {
 						<ul class="note-list">
 							<li class="note-item"><strong>Claude:</strong> fake <code>messages.create</code> returning <code>tool_use</code> blocks</li>
 							<li class="note-item"><strong>Gemini:</strong> fake <code>models.generateContent</code> returning <code>functionCalls</code></li>
-							<li class="note-item"><strong>OpenRouter / AI SDK:</strong> <code>MockLanguageModelV2</code>-style mocks from <code>ai/test</code> (version-specific)</li>
+							<li class="note-item"><strong>OpenRouter / AI SDK:</strong> <code>MockLanguageModelV4</code> from <code>ai/test</code> (AI SDK 7)</li>
 						</ul>
 					</section>
 				</div>
@@ -122,7 +125,7 @@ describe(&quot;runAgent&quot;, () =&gt; {
 					<section class="section-tips" id="tips">
 						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
 						<ul class="note-list">
-							<li class="note-item">Save real responses as JSON fixtures when you build a feature</li>
+							<li class="note-item">Save real responses as JSON fixtures, redacted first</li>
 							<li class="note-item">Test the empty-retrieval and refusal branches</li>
 							<li class="note-item">Run a tiny live smoke test nightly, not on every commit</li>
 						</ul>
