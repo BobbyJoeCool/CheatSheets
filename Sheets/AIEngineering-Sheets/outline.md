@@ -4,6 +4,7 @@
 
 - **Group it belongs to:** Full Stack & Server
 - **Folder Directory:** `Sheets/AIEngineering-Sheets/aie-##-[slug].html`
+- **PDF Name:** `AI Engineering Reference Guide.pdf`
 - **Groups:** 14
 - **Sheets:** 60
 - **Drafted Date:** 2026-12-10
