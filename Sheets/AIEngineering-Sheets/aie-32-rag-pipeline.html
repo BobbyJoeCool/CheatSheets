@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 32: Retrieval-Augmented Generation</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s32">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 32</div>
+			<h1>Retrieval-Augmented Generation</h1>
+			<div class="sheet-desc">embed query → retrieve → build prompt → answer · answer only from context · conversational · empty results</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes row-desc-notes-sec" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description"><strong>RAG</strong> lets a model answer from <em>your</em> data. On each question: embed it, retrieve the closest chunks, paste them into the prompt as context, and tell the model to answer only from that context. The model writes fluent answers; the retrieval keeps them grounded and current. Scrimba: "Create a conversational response", "RAG" and the PopChoice solo project.</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">No training needed; update data anytime</li>
+							<li class="note-item">Context goes in a delimited block</li>
+							<li class="note-item">Tell it what to do when context is missing</li>
+							<li class="note-item">Keep top-k small (3–5)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-1-3">
+					<section class="section-notes section-security" id="security">
+						<h2 class="section-title">Security Check</h2>
+						<ul class="note-list">
+							<li class="note-item">Retrieved text is untrusted (indirect injection)</li>
+							<li class="note-item">Filter chunks by user permissions</li>
+							<li class="note-item">Never put secrets in the vector store</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">RAG in One Function</h2>
+						<pre><code class="language-javascript">async function answer(question) {
+  const q = await client.embeddings.create({
+    model: &quot;text-embedding-3-small&quot;, input: question });
+
+  // private docs: use the signed-in user's client + an RLS owner policy, not the service role
+  const { data: matches, error } = await supabase.rpc(&quot;match_documents&quot;, {
+    query_embedding: q.data[0].embedding,
+    match_threshold: 0.5, match_count: 4 });
+  if (error) throw error;
+
+  if (!matches.length) return &quot;I couldn&#x27;t find that in our docs.&quot;;
+  const context = matches.map((m) =&gt; m.content).join(&quot;\n---\n&quot;);
+
+  const res = await client.responses.create({
+    model: &quot;gpt-6-luna&quot;,
+    instructions: `Answer using only the context. If it isn&#x27;t there,
+say you don&#x27;t know. Be friendly and brief.`,
+    input: `&lt;context&gt;\n${context}\n&lt;/context&gt;\n\nQuestion: ${question}`,
+  });
+  return res.output_text;
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item">Embed the question with the docs' model</div>
+							<div class="explain-item"><code>match_documents</code> — top-4 similar chunks</div>
+							<div class="explain-item">Early return when nothing matches</div>
+							<div class="explain-item"><code>&lt;context&gt;</code> — delimited source text</div>
+							<div class="explain-item"><code>instructions</code> — stay grounded, admit gaps</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> same flow; put context in the user message, rules in <code>system</code></li>
+							<li class="note-item"><strong>Gemini:</strong> same flow; <code>config.systemInstruction</code> for rules</li>
+							<li class="note-item"><strong>OpenRouter:</strong> same prompt works on any chat model</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Full $0 RAG: Supabase free + MiniLM/Ollama embeddings + Gemini or OpenRouter <code>:free</code> for answers</li>
+							<li class="note-item">Groq free tier makes RAG answers fast</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Context pasted with no delimiters</span> → <span class="idiom-prefer"><code>&lt;context&gt;</code> tags</span></li>
+							<li class="note-item"><span class="idiom-avoid">Letting it answer from general knowledge</span> → <span class="idiom-prefer">"Only from context; else say you don't know"</span></li>
+							<li class="note-item"><span class="idiom-avoid">Top-20 chunks "just in case"</span> → <span class="idiom-prefer">3–5 chunks; better retrieval, not more</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">No empty-result branch — the model invents an answer</li>
+							<li class="note-item">Forgetting chat history — follow-ups like "and on Sundays?" fail; rewrite the query (Sheet 33)</li>
+							<li class="note-item">Huge chunks blowing the context window and the bill</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Return chunk ids with the answer to show sources (Sheet 34)</li>
+							<li class="note-item">Log question, retrieved ids and answer for debugging (redact personal data)</li>
+							<li class="note-item">Build a small eval set of question → expected chunk (Sheet 57)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>retrieve → augment → generate</code> — RAG</li>
+							<li class="note-item"><code>&lt;context&gt;</code> — grounded prompt</li>
+							<li class="note-item"><code>no match</code> — say so, don't guess</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-31-chunking.html" class="nav-link prev" title="Chunking Documents">Chunking</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-33-retrieval-quality.html" class="nav-link next">Better Retrieval</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

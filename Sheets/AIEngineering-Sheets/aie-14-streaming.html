@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 14: Streaming Responses</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s14">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 14</div>
+			<h1>Streaming Responses</h1>
+			<div class="sheet-desc">stream: true · for await · response.output_text.delta · choices[0].delta · final usage · stop early</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">With <code>stream: true</code> the API sends the reply as a series of small <strong>events</strong> as it's generated, instead of one response at the end. Users see text appear within a second, which feels much faster even when the total time is the same. You loop over the stream with <code>for await</code> and append each text delta. Scrimba: "Streaming AI Responses".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Same price as non-streamed</li>
+							<li class="note-item">Responses API: typed events by <code>type</code></li>
+							<li class="note-item">Chat Completions: chunks with <code>delta</code></li>
+							<li class="note-item"><code>break</code> out of the loop to stop early</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Streaming (Responses API)</h2>
+						<pre><code class="language-javascript">const stream = await client.responses.create({
+  model: &quot;gpt-6-luna&quot;,
+  input: &quot;Write a 3-line poem about coffee&quot;,
+  stream: true,
+});
+
+let text = &quot;&quot;;
+for await (const event of stream) {
+  if (event.type === &quot;response.output_text.delta&quot;) {
+    text += event.delta;
+    process.stdout.write(event.delta);       // or update the UI
+  }
+  if (event.type === &quot;response.completed&quot;)
+    console.log(&quot;\n&quot;, event.response.usage);  // tokens at the end
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>stream: true</code> — returns an async iterable</div>
+							<div class="explain-item"><code>response.output_text.delta</code> — next piece of text</div>
+							<div class="explain-item"><code>event.delta</code> — the new characters</div>
+							<div class="explain-item"><code>response.completed</code> — final event with usage</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row" id="row-3">
+				<div class="col" id="col-3-1">
+					<section id="tbl-chat-stream">
+						<h2 class="section-title">Chat Completions Stream</h2>
+						<table>
+							<thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+							<tbody>
+								<tr><td><code>chunk.choices[0]?.delta?.content</code></td><td class="desc">New text (may be undefined)</td></tr>
+								<tr><td><code>chunk.choices[0]?.finish_reason</code></td><td class="desc">Set on the last choice chunk</td></tr>
+								<tr><td><code>stream_options: { include_usage: true }</code></td><td class="desc">Usage in a final chunk with no choices</td></tr>
+							</tbody>
+						</table>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-boxes" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> <code>client.messages.stream({...}).on("text", t =&gt; …)</code> or <code>stream: true</code> events</li>
+							<li class="note-item"><strong>Gemini:</strong> <code>for await (const c of await ai.models.generateContentStream({...})) c.text</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> Chat Completions streaming, <code>chunk.choices[0]?.delta?.content</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Groq streams very fast on its free tier — good for testing streaming UIs</li>
+							<li class="note-item">Ollama: <code>ollama.chat({ ..., stream: true })</code> returns an async iterable</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Waiting for the full reply on long answers</span> → <span class="idiom-prefer">Stream and render as it arrives</span></li>
+							<li class="note-item"><span class="idiom-avoid">Assuming every chunk has text</span> → <span class="idiom-prefer">Check <code>event.type</code> / <code>delta.content ?? ""</code></span></li>
+							<li class="note-item"><span class="idiom-avoid">Counting tokens yourself while streaming</span> → <span class="idiom-prefer">Read usage from the final event</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+			<div class="row row-footer-trio" id="row-5">
+				<div class="col" id="col-5-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Appending <code>undefined</code> — some chunks carry no text</li>
+							<li class="note-item">Forgetting usage needs <code>include_usage</code> on Chat Completions streams</li>
+							<li class="note-item">Not handling errors mid-stream — wrap in try/catch and treat it as done only on <code>response.completed</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Show a typing indicator until the first delta arrives</li>
+							<li class="note-item">Render Markdown on a short timer rather than every delta (Sheet 13)</li>
+							<li class="note-item">Stream from the server to the browser too, or the UI gains nothing (Sheet 15)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>stream: true</code> — events instead of one reply</li>
+							<li class="note-item"><code>output_text.delta</code> — text pieces</li>
+							<li class="note-item"><code>for await</code> — consume the stream</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-5 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-13-rendering-markdown.html" class="nav-link prev" title="Rendering Markdown Safely">Rendering Markdown</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-15-streaming-endpoint-ui.html" class="nav-link next" title="Streaming from Server to UI">Server to UI Streaming</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

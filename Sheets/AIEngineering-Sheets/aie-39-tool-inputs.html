@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 39: Tool Parameters & Inputs</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s39">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 39</div>
+			<h1>Tool Parameters & Inputs</h1>
+			<div class="sheet-desc">parameterized tools · zod validation · inputs are untrusted · per-user scoping · read vs write tools</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes row-desc-notes-sec" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Tool arguments come from the model, which read user text, so treat them like <strong>user input</strong>: validate, clamp and scope. A schema can bound values, but not ownership: another user's id still passes. Inject the real user id from your session, never from the model. Scrimba: "Parameterizing The News Tool" and "Tool Inputs Are Still Inputs".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Validate with Zod before running</li>
+							<li class="note-item">Clamp numbers, allow-list enums</li>
+							<li class="note-item">User id comes from the session</li>
+							<li class="note-item">Return errors as tool output, not crashes</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-1-3">
+					<section class="section-notes section-security" id="security">
+						<h2 class="section-title">Security Check</h2>
+						<ul class="note-list">
+							<li class="note-item">Parameterized SQL only, never string-built</li>
+							<li class="note-item">Write tools need confirmation</li>
+							<li class="note-item">Scope every query to the current user</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Validate and Scope</h2>
+						<pre><code class="language-javascript">import { z } from &quot;zod&quot;;
+
+const SearchArgs = z.object({
+  query: z.string().min(1).max(200),
+  max_price: z.number().min(0).max(10_000),
+  limit: z.number().int().min(1).max(10),
+});
+
+async function searchListings(rawArgs, { userId }) {
+  const parsed = SearchArgs.safeParse(rawArgs);
+  if (!parsed.success)
+    return { error: &quot;Invalid arguments&quot;, details: parsed.error.issues };
+
+  const { query, max_price, limit } = parsed.data;
+  return db.query(
+    `select id, title, price from listings
+     where owner_id = $1 and price &lt;= $2 and title ilike $3 limit $4`,
+    [userId, max_price, `%${query}%`, limit],      // parameterized
+  );
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>SearchArgs</code> — value rules, not just types</div>
+							<div class="explain-item"><code>safeParse</code> — reject bad args gracefully</div>
+							<div class="explain-item"><code>{ userId }</code> — from your auth, not the model</div>
+							<div class="explain-item"><code>$1…$4</code> — parameterized query, no injection</div>
+							<div class="explain-item">Error object goes back to the model as output</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> same validation; return errors with <code>is_error: true</code> in <code>tool_result</code></li>
+							<li class="note-item"><strong>Gemini:</strong> same; return an error object in <code>functionResponse</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> validation is your code, provider-independent</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Zod is free; validation matters more with small free models that produce odd args</li>
+							<li class="note-item">Return clear error text so the model can retry with fixed args</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Trusting <code>user_id</code> from tool args</span> → <span class="idiom-prefer">Inject it from the session</span></li>
+							<li class="note-item"><span class="idiom-avoid"><code>`... where name = '${arg}'`</code></span> → <span class="idiom-prefer">Parameterized queries</span></li>
+							<li class="note-item"><span class="idiom-avoid">Throwing on bad args</span> → <span class="idiom-prefer">Return <code>{ error }</code> so the model can fix it</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Letting the model pick a user/account id — cross-user data leaks</li>
+							<li class="note-item">No upper bounds — the model asks for 10,000 rows</li>
+							<li class="note-item">Write tools that act immediately on ambiguous requests</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Split read and write tools; require approval for writes</li>
+							<li class="note-item">Log rejected calls (tool, error, timing), redacting argument values</li>
+							<li class="note-item">Put allowed values in the schema as <code>enum</code></li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>tool args = user input</code> — validate</li>
+							<li class="note-item"><code>session userId</code> — never from the model</li>
+							<li class="note-item"><code>{ error }</code> — let the model retry</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-38-model-memory.html" class="nav-link prev" title="Model Memory & Reasoning Items">Model Memory</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-40-tool-failures.html" class="nav-link next" title="Handling Every Tool Call & Failures">Tool Failures</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

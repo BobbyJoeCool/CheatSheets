@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 43: Managing the Context Window</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s43">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 43</div>
+			<h1>Managing the Context Window</h1>
+			<div class="sheet-desc">what fills context · counting tokens · sliding window · dropping old turns · context rot · stable prefix</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Every call's context holds the system prompt, tool definitions, history, retrieved chunks and the new message. As chats grow you hit the window limit, costs climb, and quality drops (<strong>context rot</strong>: models pay less attention to the middle of long contexts). A <strong>sliding window</strong> keeps the system prompt plus only the last N turns. Scrimba: "Managing The Context Window".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Order: stable prefix first, new stuff last</li>
+							<li class="note-item">Count tokens before sending</li>
+							<li class="note-item">Tool definitions count too</li>
+							<li class="note-item">Keep the first user message if it sets the task</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Sliding Window by Token Budget</h2>
+						<pre><code class="language-javascript">const approxTokens = (s) =&gt; Math.ceil(s.length / 4);   // rough estimate
+
+function fitContext(system, history, budget = 6000) {  // text-only turns; keep tool call + result together
+  const kept = [];
+  let used = approxTokens(system);
+  for (let i = history.length - 1; i &gt;= 0; i--) {        // newest first
+    const t = approxTokens(history[i].content);
+    if (used + t &gt; budget) {
+      if (i === history.length - 1) throw new RangeError(&quot;Latest message too long&quot;);
+      break;
+    }
+    kept.unshift(history[i]);
+    used += t;
+  }
+  return [{ role: &quot;system&quot;, content: system }, ...kept];
+}
+
+const messages = fitContext(SYSTEM, history);
+const res = await client.chat.completions.create({
+  model: &quot;gpt-6-luna&quot;, messages });
+console.log(res.usage.prompt_tokens);     // real count to tune the budget</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>approxTokens</code> — ~4 chars per token</div>
+							<div class="explain-item">Walk history newest → oldest</div>
+							<div class="explain-item"><code>break</code> at the budget</div>
+							<div class="explain-item">System prompt always kept, first</div>
+							<div class="explain-item"><code>usage</code> — calibrate the estimate</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> estimate with <code>countTokens({ model, system, tools, messages })</code></li>
+							<li class="note-item"><strong>Gemini:</strong> <code>ai.models.countTokens({ model, contents })</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> context length per model on its model page/API</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Free tiers cap tokens per minute/day — a window keeps you under</li>
+							<li class="note-item"><code>js-tiktoken</code> (free npm) counts text tokens locally; add framing, tools and images on top</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Send the whole history every time</span> → <span class="idiom-prefer">Window by token budget</span></li>
+							<li class="note-item"><span class="idiom-avoid">Cut by message count only</span> → <span class="idiom-prefer">Cut by tokens (messages vary in size)</span></li>
+							<li class="note-item"><span class="idiom-avoid">Changing data at the top of the prompt</span> → <span class="idiom-prefer">Stable prefix first (cache-friendly)</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Dropping the system prompt when trimming</li>
+							<li class="note-item">Cutting a tool call but keeping its result (or the reverse) — invalid history</li>
+							<li class="note-item">Using the full window because it's there — quality and cost suffer</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Budget = window − max output − safety margin</li>
+							<li class="note-item">Put the most important context at the start and end, not the middle</li>
+							<li class="note-item">Combine with summaries of dropped turns (Sheet 44)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>context</code> — system + tools + history + new input</li>
+							<li class="note-item"><code>sliding window</code> — keep recent turns</li>
+							<li class="note-item"><code>token budget</code> — cost and quality control</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-42-system-prompt-design.html" class="nav-link prev" title="Designing the System Prompt">System Prompt Design</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-44-summarizing-context.html" class="nav-link next">Summarizing Context</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

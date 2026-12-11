@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 24: Health Checks & Graceful Shutdown</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s24">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 24</div>
+			<h1>Health Checks & Graceful Shutdown</h1>
+			<div class="sheet-desc">/health · provider check · SIGTERM · SIGINT · server.close() · in-flight streams</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes row-desc-notes-sec" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">A <strong>health endpoint</strong> tells your host the app is alive; a deeper <strong>readiness</strong> check can also confirm the database and AI provider answer. When the host redeploys it sends <code>SIGTERM</code>: a <strong>graceful shutdown</strong> stops taking new requests, lets in-flight ones (including long streams) finish, then exits. Scrimba: "Health Endpoint" and "Terminating Processes &amp; Signals".</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Render: set Health Check Path</li>
+							<li class="note-item">Keep <code>/health</code> cheap and fast</li>
+							<li class="note-item"><code>SIGINT</code> = Ctrl+C locally</li>
+							<li class="note-item">Force-exit after a timeout</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-1-3">
+					<section class="section-notes section-security" id="security">
+						<h2 class="section-title">Security Check</h2>
+						<ul class="note-list">
+							<li class="note-item">Don't expose versions or secrets in health output</li>
+							<li class="note-item">Rate-limit any check that calls a paid API</li>
+							<li class="note-item">Return 503 when not ready</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Health + Graceful Shutdown</h2>
+						<pre><code class="language-javascript">app.get(&quot;/health&quot;, (req, res) =&gt; res.json({ ok: true }));
+
+app.get(&quot;/ready&quot;, async (req, res) =&gt; {
+  try {
+    // configured model reachable (metadata only, no tokens)
+    await client.models.retrieve(&quot;gpt-6-luna&quot;, { timeout: 1_000, maxRetries: 0 });
+    res.json({ ok: true, ai: &quot;up&quot; });
+  } catch {
+    res.status(503).json({ ok: false, ai: &quot;down&quot; });
+  }
+});
+
+const server = app.listen(process.env.PORT || 3000);
+
+function shutdown(signal) {
+  console.log(`${signal}: closing`);
+  server.close(() =&gt; process.exit(0));      // finish in-flight requests
+  setTimeout(() =&gt; process.exit(1), 25_000).unref();
+}
+process.on(&quot;SIGTERM&quot;, shutdown);
+process.on(&quot;SIGINT&quot;, shutdown);</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>/health</code> — liveness, no external calls</div>
+							<div class="explain-item"><code>models.retrieve()</code> — free call: key works and your model is listed</div>
+							<div class="explain-item"><code>server.close()</code> — stop new connections, keep open ones</div>
+							<div class="explain-item"><code>setTimeout(…).unref()</code> — hard stop if streams hang</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> <code>anthropic.models.list()</code> as a no-token check</li>
+							<li class="note-item"><strong>Gemini:</strong> <code>ai.models.list()</code></li>
+							<li class="note-item"><strong>OpenRouter:</strong> <code>GET /api/v1/key</code> returns limits and credit left</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>models.list()</code>-style checks cost no tokens on any provider</li>
+							<li class="note-item">OpenRouter's <code>/api/v1/key</code> shows free-model requests left today</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Running a full chat completion in <code>/health</code></span> → <span class="idiom-prefer">A no-token call in <code>/ready</code> only</span></li>
+							<li class="note-item"><span class="idiom-avoid"><code>process.exit()</code> on SIGTERM</span> → <span class="idiom-prefer"><code>server.close()</code> then exit</span></li>
+							<li class="note-item"><span class="idiom-avoid">Health check hitting the provider every 5 s</span> → <span class="idiom-prefer">Cache the result for a minute</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Health endpoint that depends on the provider — a provider blip restarts your app</li>
+							<li class="note-item">Killing streams mid-reply on every deploy — close gracefully</li>
+							<li class="note-item">No timeout on shutdown — a stuck connection blocks the deploy</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Log the signal and how many requests were in flight</li>
+							<li class="note-item">Track provider status pages and show a banner when it's down</li>
+							<li class="note-item">App's forced exit and host grace period both &gt; longest stream; app's shorter</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>/health</code> — am I running?</li>
+							<li class="note-item"><code>/ready</code> — can I serve?</li>
+							<li class="note-item"><code>SIGTERM</code> → <code>server.close()</code> — graceful exit</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-23-staging-domains.html" class="nav-link prev" title="Staging, Domains & Alerts">Staging & Domains</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-25-open-source-hf.html" class="nav-link next" title="Open vs Closed & Hugging Face">Open vs Closed & HF</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

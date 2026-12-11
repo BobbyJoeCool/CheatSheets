@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 55: Guardrails, Moderation & Privacy</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s55">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 55</div>
+			<h1>Guardrails, Moderation & Privacy</h1>
+			<div class="sheet-desc">moderation endpoint · input/output checks · PII redaction · data retention · free-tier training terms · abuse limits</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes row-desc-notes-sec" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description"><strong>Guardrails</strong> are checks around the model: screen user input, screen model output, and enforce limits. OpenAI's <strong>moderation</strong> endpoint flags harmful content for free. <strong>Privacy</strong> means sending the model only what it needs, redacting personal data where you can, and knowing each provider's retention and training terms, which are often different on free tiers.</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Moderation API is free to use</li>
+							<li class="note-item">Check input <em>and</em> output</li>
+							<li class="note-item">Redact emails/phones before sending</li>
+							<li class="note-item">Read data terms per provider and tier</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-1-3">
+					<section class="section-notes section-security" id="security">
+						<h2 class="section-title">Security Check</h2>
+						<ul class="note-list">
+							<li class="note-item">Free tiers may use prompts for training</li>
+							<li class="note-item">Log redacted text, not raw PII</li>
+							<li class="note-item">Give users a way to delete their data</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Moderate + Redact</h2>
+						<pre><code class="language-javascript">async function guarded(userText) {
+  const clean = userText                    // redact before any API call
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, &quot;[email]&quot;)
+    .replace(/\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b/g, &quot;[phone]&quot;);
+
+  const mod = await client.moderations.create({
+    model: &quot;omni-moderation-latest&quot;, input: clean });
+  if (mod.results[0].flagged) return &quot;Sorry, I can&#x27;t help with that.&quot;;
+
+  const res = await client.responses.create({
+    model: &quot;gpt-6-luna&quot;, instructions: SYSTEM, input: clean,
+    max_output_tokens: 500,                 // hard length cap
+  });
+
+  if (res.status !== &quot;completed&quot; || !res.output_text) return &quot;I couldn&#x27;t produce a complete answer.&quot;;
+  const out = await client.moderations.create({
+    model: &quot;omni-moderation-latest&quot;, input: res.output_text });
+  return out.results[0].flagged
+    ? &quot;Let me try that differently.&quot; : res.output_text;
+}</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>moderations.create()</code> — free harm check</div>
+							<div class="explain-item"><code>flagged</code> — true if any category hits</div>
+							<div class="explain-item">Regex redaction — emails, phone numbers</div>
+							<div class="explain-item"><code>max_output_tokens</code> — length guardrail</div>
+							<div class="explain-item">Moderate the output too</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row row-boxes" id="row-3">
+				<div class="col" id="col-3-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> no moderation endpoint; use a cheap Claude call as a classifier or OpenAI's free moderation</li>
+							<li class="note-item"><strong>Gemini:</strong> built-in <code>safetySettings</code> thresholds per harm category</li>
+							<li class="note-item"><strong>OpenRouter:</strong> moderation depends on the underlying provider</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">OpenAI moderation is free even if you use another model for answers</li>
+							<li class="note-item">Check Gemini/OpenRouter free-tier data terms before sending user data</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-3-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Sending full user profiles to the model</span> → <span class="idiom-prefer">Only the fields the task needs</span></li>
+							<li class="note-item"><span class="idiom-avoid">Logging raw prompts with PII</span> → <span class="idiom-prefer">Log redacted versions</span></li>
+							<li class="note-item"><span class="idiom-avoid">Blocking with no explanation</span> → <span class="idiom-prefer">Short, friendly refusal message</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-footer-trio" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Moderating input only — outputs can still be harmful</li>
+							<li class="note-item">Regex redaction as the only privacy control — it misses things</li>
+							<li class="note-item">Using a free tier for customer data without reading its training policy</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Add per-user daily request/token limits to stop abuse</li>
+							<li class="note-item">Keep a deny-list for off-topic uses specific to your app</li>
+							<li class="note-item">Write a short privacy note in your UI about what's sent to AI providers</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>moderations</code> — free input/output checks</li>
+							<li class="note-item"><code>redact</code> — send less personal data</li>
+							<li class="note-item"><code>data terms</code> — know each tier's policy</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-54-prompt-injection.html" class="nav-link prev">Prompt Injection</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-56-testing-ai-code.html" class="nav-link next">Testing AI Code</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>AI Engineering — Sheet 33: Better Retrieval</title>
+		<link rel="stylesheet" href="../CSS/cheatsheet.css" />
+		<link rel="stylesheet" href="../CSS/aie-cheatsheet.css" />
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+	</head>
+	<body id="s33">
+		<header class="page-header">
+			<div class="sheet-number">Sheet 33</div>
+			<h1>Better Retrieval</h1>
+			<div class="sheet-desc">hybrid search · full-text + vectors · reciprocal rank fusion · rerankers · metadata filters · query rewriting</div>
+		</header>
+
+		<main>
+			<div class="row row-desc-notes" id="row-1">
+				<div class="col" id="col-1-1">
+					<section class="section-desc" id="desc">
+						<h2 class="section-title">Description</h2>
+						<div class="description">Vector search misses exact terms (product codes, names), and keyword search misses meaning. <strong>Hybrid search</strong> runs both and merges the results, often with <strong>reciprocal rank fusion</strong>. A <strong>reranker</strong> then rescores the top 20 for the final 3–5. <strong>Query rewriting</strong> turns a vague follow-up into a standalone question before searching.</div>
+					</section>
+				</div>
+				<div class="col" id="col-1-2">
+					<section class="section-notes" id="notes">
+						<h2 class="section-title">Notes</h2>
+						<ul class="note-list">
+							<li class="note-item">Postgres: <code>tsvector</code> + pgvector together</li>
+							<li class="note-item">RRF score: Σ 1 / (60 + rank)</li>
+							<li class="note-item">Rerank with Cohere, Voyage or a cross-encoder</li>
+							<li class="note-item">Filter by metadata before ranking</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-1 -->
+			<div class="row row-code-explain" id="row-2">
+				<div class="col" id="col-2-1">
+					<section class="section-code" id="code">
+						<h2 class="section-title">Rewrite, Then Hybrid Search</h2>
+						<pre><code class="language-javascript">// 1) turn a follow-up into a standalone question
+const rewrite = await client.responses.create({
+  model: &quot;gpt-6-luna&quot;,
+  instructions: &quot;Rewrite the last user message as a standalone search query.&quot;,
+  input: history.slice(-6),
+});
+const query = rewrite.output_text;      // &quot;store hours on Sunday&quot;
+
+// 2) run keyword + vector search, merge with RRF
+const [kw, vec] = await Promise.all([
+  keywordSearch(query), vectorSearch(query)]);
+const score = new Map();
+for (const list of [kw, vec])
+  list.forEach((doc, rank) =&gt;
+    score.set(doc.id, (score.get(doc.id) ?? 0) + 1 / (60 + rank + 1)));
+
+const top = [...score].sort((a, b) =&gt; b[1] - a[1]).slice(0, 5);</code></pre>
+					</section>
+				</div>
+				<div class="col" id="col-2-2">
+					<section class="section-explain" id="explain">
+						<h2 class="section-title">Code Explained</h2>
+						<div class="section-body">
+							<div class="explain-item"><code>gpt-6-luna</code> — cheap model for rewriting</div>
+							<div class="explain-item"><code>history.slice(-6)</code> — recent turns for context</div>
+							<div class="explain-item"><code>keywordSearch</code> — Postgres full-text (<code>websearch_to_tsquery</code>)</div>
+							<div class="explain-item"><code>1 / (60 + rank)</code> — reciprocal rank fusion</div>
+						</div>
+					</section>
+				</div>
+			</div>
+			<!-- end row-2 -->
+			<div class="row" id="row-3">
+				<div class="col" id="col-3-1">
+					<section id="tbl-fixes">
+						<h2 class="section-title">Fix the Symptom</h2>
+						<table>
+							<thead><tr><th>Symptom</th><th>Try</th></tr></thead>
+							<tbody>
+								<tr><td>Misses exact names/codes</td><td class="desc">Add keyword search (hybrid)</td></tr>
+								<tr><td>Right doc ranked 8th</td><td class="desc">Reranker on top 20</td></tr>
+								<tr><td>Follow-ups fail</td><td class="desc">Query rewriting</td></tr>
+							</tbody>
+						</table>
+					</section>
+				</div>
+			</div>
+			<!-- end row-3 -->
+			<div class="row row-boxes" id="row-4">
+				<div class="col" id="col-4-1">
+					<section class="section-notes section-providers" id="providers">
+						<h2 class="section-title">Provider Equivalents</h2>
+						<ul class="note-list">
+							<li class="note-item"><strong>Claude:</strong> Anthropic's "contextual retrieval": prepend where the chunk fits in its document, before embedding and BM25</li>
+							<li class="note-item"><strong>Gemini:</strong> use a cheap Flash-Lite model for query rewriting</li>
+							<li class="note-item"><strong>OpenRouter:</strong> rewrite with any small free model</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-2">
+					<section class="section-notes section-free" id="free">
+						<h2 class="section-title">Free Route</h2>
+						<ul class="note-list">
+							<li class="note-item">Postgres full-text search is built in and free on Supabase</li>
+							<li class="note-item">Free cross-encoder rerankers run in Transformers.js (<code>Xenova/ms-marco-MiniLM-L-6-v2</code>)</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-4-3">
+					<section class="section-notes section-idiom" id="idiom">
+						<h2 class="section-title">Prefer / Avoid</h2>
+						<ul class="note-list">
+							<li class="note-item"><span class="idiom-avoid">Vector search alone for everything</span> → <span class="idiom-prefer">Hybrid: keywords + vectors</span></li>
+							<li class="note-item"><span class="idiom-avoid">Searching with the raw follow-up message</span> → <span class="idiom-prefer">Rewrite to a standalone query</span></li>
+							<li class="note-item"><span class="idiom-avoid">Bigger top-k to compensate</span> → <span class="idiom-prefer">Rerank a larger set, keep a few</span></li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-4 -->
+			<div class="row row-footer-trio" id="row-5">
+				<div class="col" id="col-5-1">
+					<section class="section-mistakes" id="mistakes">
+						<h2 class="section-title">⚠ Common Mistakes</h2>
+						<ul class="note-list">
+							<li class="note-item">Tuning by feel — measure recall on a test set first</li>
+							<li class="note-item">Reranking with the main expensive model — use a dedicated reranker</li>
+							<li class="note-item">Ignoring metadata filters (date, product, user) that would remove noise</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-2">
+					<section class="section-tips" id="tips">
+						<h2 class="section-title">✓ Tips &amp; Best Practices</h2>
+						<ul class="note-list">
+							<li class="note-item">Track "was the right chunk in the top 5?" for 30 real questions</li>
+							<li class="note-item">Add a <code>tsvector</code> generated column and GIN index for keywords</li>
+							<li class="note-item">Rewrite only when there's history; first questions are usually fine</li>
+						</ul>
+					</section>
+				</div>
+				<div class="col" id="col-5-3">
+					<section class="section-summary" id="summary">
+						<h2 class="section-title">Quick Summary</h2>
+						<ul class="note-list">
+							<li class="note-item"><code>hybrid</code> — keywords + vectors</li>
+							<li class="note-item"><code>RRF</code> — merge rankings</li>
+							<li class="note-item"><code>rewrite + rerank</code> — sharper results</li>
+						</ul>
+					</section>
+				</div>
+			</div>
+			<!-- end row-5 -->
+		</main>
+
+		<footer class="page-footer">
+			<nav aria-label="Sheet navigation">
+				<a href="aie-32-rag-pipeline.html" class="nav-link prev" title="Retrieval-Augmented Generation">RAG Pipeline</a>
+				<a class="nav-home" href="../../index.html" title="All cheat sheets">⌂ All Sheets</a>
+				<a href="index.html" class="nav-toc">AI Engineering · 60 Sheets</a>
+				<a href="aie-34-grounding-citations.html" class="nav-link next">Grounding & Citations</a>
+			</nav>
+		</footer>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+	</body>
+</html>
